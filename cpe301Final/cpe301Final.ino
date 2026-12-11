@@ -165,6 +165,8 @@ void setup() {
   *portDDRB &= 0x7F; //on button is port 13
   *portDDRH &= 0xFB; //off button is port 6
 
+  lcd.begin(16, 2); // set up the number of columns and rows
+
 }
 
 void loop() {
@@ -177,6 +179,8 @@ void loop() {
     case 1: //idle 1, choose whether to record, view songs or put in notes manually
       //display menu things based on idle1state global variable
       //check for keypad inputs, change idle1 state or go to another state
+      
+      
 
     case 2: //idle 2, recording with mic
       //display recording...
@@ -199,4 +203,9 @@ void loop() {
 
 
   }
+}
+
+void displayIdle1(){
+  lcd.setCursor(0, 0); // move cursor to (0, 0)
+  lcd.print("rec play make"); //print message at (0, 0)
 }

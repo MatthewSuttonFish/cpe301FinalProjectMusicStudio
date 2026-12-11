@@ -10,7 +10,6 @@ void loop() {
   // put your main code here, to run repeatedly:
   int minimum = 1024;
   int maximum = 0;
-
   for(int i = 0; i < 1000; i++){
     int sound = analogRead(micPin);
     minimum = min(minimum, sound);
