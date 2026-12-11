@@ -101,6 +101,29 @@ void recordSong(){
   }
 }
 
+//code for playing a note 
+unsigned char timer_running = 0;
+unsigned int currentTicks = 65535;
+
+void playNote(char note){
+  for(int i=0; i < 8; i++)
+      {
+        if(input[i] == note)
+        {
+          // set the ticks
+          currentTicks = ticks[i];
+          // if the timer is not already running, start it
+          if(!timer_running)
+          {
+              // start the timer
+              *myTCCR1B |= 0x04;
+              // set the running flag
+              timer_running = 1;
+          }
+      }
+      }
+}
+
 //timer overflow isr
 ISR(TIMER1_OVF_vect)
 {
@@ -113,7 +136,7 @@ ISR(TIMER1_OVF_vect)
   if(currentTicks != 65535)
   {
     
-    *portB ^= 0x40;
+    *portH ^= 0x10;
   }
 }
 
@@ -171,6 +194,7 @@ void setup() {
   *portDDRB &= 0xEF; //reset button is port 10
   *portDDRB &= 0x7F; //on button is port 13
   *portDDRH &= 0xFB; //off button is port 6
+  *portDDRH |= 0x10; //buzzer is port 7
 
 }
 
@@ -285,6 +309,10 @@ void loop() {
 
     case 6: //active 2, playing a song
       //iterate through currentSong and play each note
+      for(int i=0;i<16;i++){
+        playNote(currentSong[i]);
+        myDelay(500);
+      }
       state = 1;
 
     case 7: //error
