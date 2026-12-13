@@ -51,7 +51,9 @@ Keypad keypad = Keypad( makeKeymap(keys), pin_rows, pin_column, ROW_NUM, COLUMN_
 
 //--------
 //lcd setup code
-const int RS = 11, EN = 12, D4 = 5, D5 = 4, D6 = 3, D7 = 2;
+const int RS = 11, EN = 12, D4 = 2, D5 = 3, D6 = 4, D7 = 5;
+int right=0,up=0;
+int dir1=0,dir2=0;
 byte customChar2[8] = {
   0b00000,
   0b00000,
@@ -85,14 +87,8 @@ void setup_timer_regs()
   *myTIMSK1 |= 0x01;
 }
 
-/*
-const int micPin = 1;
-
-void setup() {
-  pinMode(micPin, INPUT);
-}
-
-void loop() {
+int threshold = 25;//change this to a number that works well
+void recordSong(){
   int minimum = 1024;
   int maximum = 0;
   int threshold = 25;
@@ -112,21 +108,7 @@ void loop() {
     else{
       currentSong[i] = 'Q';
     }
-  }
-}
-*/
-
-int threshold = 1;//change this to a number that works well
-void recordSong(){
-  for(int i=0;i<16;i++){
-    int micReading = 0;//mic.getReading
-    if(micReading > threshold){
-      currentSong[i] = 'A';
-    else{
-      currentSong[i] = 'Q';
-    }
     myDelay(500);
-    }
   }
 }
 
@@ -220,6 +202,9 @@ char songs[16][4] = [['Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q
 ['Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q']]; 
 
 void setup() {
+  U0init(9600);
+  lcd.begin(16,2);
+  setup_timer_regs();
   *portDDRB &= 0xEF; //reset button is port 10
   *portDDRB &= 0x7F; //on button is port 13
   *portDDRH &= 0xFB; //off button is port 6
@@ -381,3 +366,4 @@ void displayRecording(){
   lcd.setCursor(0,0);
   lcd.print("recording...");
 }
+
