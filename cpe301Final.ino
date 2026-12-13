@@ -103,20 +103,21 @@ char songs[4][16] = {{'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q
 {'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'},
 {'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'}}; 
 
-int threshold = 25; //change this to a number that works well
 void recordSong(){
   int minimum = 1024;
   int maximum = 0;
-  int threshold = 25;
+  int threshold = 650;
+  char test[16];
 
   for(int i = 0; i < 16; i++){
-    for(volatile int j = 0; j < 1000; j++){ // change this one, too
+    for(volatile int j = 0; j < 10000; j++){ // change this one, too
       int sound = adc_read('0');
       minimum = min(minimum, sound);
       maximum = max(maximum, sound);
     }
 
-    int delta = maximum - minimum;
+    int delta = 0;
+    delta = maximum - minimum;
     
     if(delta > threshold){
       currentSong[i] = 'A';
@@ -125,10 +126,11 @@ void recordSong(){
       currentSong[i] = 'Q';
     }
 
+    itoa(delta, test, 10);
+    lcd.setCursor(0, 0);
+    lcd.print(test);
     myDelay(500);
   }
-  lcd.print("bruh");
-  while(true){}
 }
 
 //code for playing a note 
@@ -198,6 +200,7 @@ void putChar(unsigned char U0pdata)
 }
 
 void myDelay(unsigned int hz) {
+  *myTCCR3A = 0x00;
   *myTCCR3B = 0x00;
   unsigned long ticks = (unsigned long)hz * 625UL / 10UL;
   *myTCNT3 = (unsigned int)(65536UL - ticks);
@@ -294,25 +297,25 @@ void loop() {
         for(int i = 0; i < 16; i++){
           currentSong[i] = songs[0][i];
         }
-        state = 5;
+        state = 6;
       }
       else if(key == '2'){
         for(int i = 0; i < 16; i++){
           currentSong[i] = songs[1][i];
         }
-        state = 5;
+        state = 6;
       }
       else if(key == '3'){
         for(int i = 0; i < 16; i++){
           currentSong[i] = songs[2][i];
         }
-        state = 5;
+        state = 6;
       }
       else if(key == '4'){
         for(int i = 0; i < 16; i++){
           currentSong[i] = songs[3][i];
         }
-        state = 5;
+        state = 6;
       }
       break;
 
@@ -342,6 +345,9 @@ void loop() {
       else if(key == '*'){
         currentSong[idle4State] = 'G';
       }
+      else if(key == '2'){
+        currentSong[idle4State] = 'Q';
+      }
       else if(key == '4'){
         if(idle4State == 0){
           idle4State = 15;
@@ -359,16 +365,7 @@ void loop() {
         }
       }
       else if(key == '8'){
-        for(int i = 0; i < 16; i++){
-          songs[songSlot][i] = currentSong[i];
-        }
-      if(songSlot == 3){
-        songSlot = 0;
-      }
-      else{
-        songSlot++;
-      }
-      state = 6;
+        state = 5;
       }
       break;
 
@@ -382,7 +379,7 @@ void loop() {
       else{
         songSlot++;
       }
-      state = 1;
+      state = 6;
       break;
 
     case 6: //active 2, playing a song
