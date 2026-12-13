@@ -1,7 +1,7 @@
 //banned libraries: pinmode,digitalread,digitalwrite,delay,serial library,analogread
 
-#include <LiquidCrystal.h>//lcd library
-#include <Keypad.h>//keypad library
+#include <LiquidCrystal.h> //lcd library
+#include <Keypad.h> //keypad library
 
 #define RDA 0x80
 #define TBE 0x20 
@@ -25,6 +25,16 @@ volatile unsigned char *myTCCR1C  = (unsigned char*)0x82;
 volatile unsigned char *myTIMSK1  = (unsigned char*)0x6F;
 volatile unsigned char *myTIFR1   = (unsigned char*)0x36;
 volatile unsigned int  *myTCNT1   = (unsigned int*)0x84;
+// Analog Pointers
+volatile unsigned char* my_ADMUX = (unsigned char*) 0x7C;
+volatile unsigned char* my_ADCSRB = (unsigned char*) 0x7B;
+volatile unsigned char* my_ADCSRA = (unsigned char*) 0x7A;
+volatile unsigned int* my_ADC_DATA = (unsigned int*) 0x78;
+
+volatile unsigned char* myTCCR3A = (unsigned char*)0x90;
+volatile unsigned char* myTCCR3B = (unsigned char*)0x91;
+volatile unsigned int*  myTCNT3  = (unsigned int*)0x94;
+volatile unsigned char* myTIFR3  = (unsigned char*)0x38;
 
 
 //-------
@@ -51,7 +61,7 @@ Keypad keypad = Keypad( makeKeymap(keys), pin_rows, pin_column, ROW_NUM, COLUMN_
 
 //--------
 //lcd setup code
-const int RS = 11, EN = 12, D4 = 2, D5 = 3, D6 = 4, D7 = 5;
+const int RS = 11, EN = 12, D4 = 5, D5 = 4, D6 = 3, D7 = 2;
 int right=0,up=0;
 int dir1=0,dir2=0;
 byte customChar2[8] = {
@@ -87,23 +97,41 @@ void setup_timer_regs()
   *myTIMSK1 |= 0x01;
 }
 
-int threshold = 1;//change this to a number that works well
+char currentSong[16] = {'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'};
+char songs[4][16] = {{'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'},
+{'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'},
+{'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'},
+{'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'}}; 
+
+int threshold = 25; //change this to a number that works well
 void recordSong(){
-  for(int i=0;i<16;i++){
-    int micReading = 0;//mic.getReading
-    if(micReading > threshold){
+  int minimum = 1024;
+  int maximum = 0;
+  int threshold = 25;
+
+  for(int i = 0; i < 16; i++){
+    for(volatile int j = 0; j < 1000; j++){ // change this one, too
+      int sound = adc_read('0');
+      minimum = min(minimum, sound);
+      maximum = max(maximum, sound);
+    }
+
+    int delta = maximum - minimum;
+    
+    if(delta > threshold){
       currentSong[i] = 'A';
+    }
     else{
       currentSong[i] = 'Q';
     }
+
     myDelay(500);
-    }
   }
+  lcd.print("bruh");
+  while(true){}
 }
 
 //code for playing a note 
-unsigned char timer_running = 0;
-unsigned int currentTicks = 65535;
 
 void playNote(char note){
   for(int i=0; i < 8; i++)
@@ -143,7 +171,7 @@ ISR(TIMER1_OVF_vect)
 /*
  * UART FUNCTIONS
  */
-void U0Init(int U0baud)
+void U0init(int U0baud)
 {
   unsigned long FCPU = 16000000;
   unsigned int tbaud;
@@ -170,45 +198,77 @@ void putChar(unsigned char U0pdata)
 }
 
 void myDelay(unsigned int hz) {
-  *myTCCR1B &= 0xF8;
-  unsigned long ticks = 16000000UL / ((unsigned long)hz * 2 * 64);
-  *myTCNT1 = (unsigned int)(65536UL - ticks); 
+  *myTCCR3B = 0x00;
+  unsigned long ticks = (unsigned long)hz * 625UL / 10UL;
+  *myTCNT3 = (unsigned int)(65536UL - ticks);
+  *myTIFR3 |= 0x01;
 
-  *myTCCR1B |= 0x03;
-  while ((*myTIFR1 & 0x01)==0);
+  *myTCCR3B = 0x04;
+  while ((*myTIFR3 & 0x01) == 0);
 
-  *myTCCR1B &= 0xF8;
-  *myTIFR1 |= 0x01;
+  *myTCCR3B = 0x00;
+  *myTIFR3 |= 0x01;
 }
 
 int state = 0; //0 is off, 1 is idle 1, 2 is idle 2, 3 is idle 3, 4 is idle 4, 5 is active 1, 6 is active 2, 7 is error
 int idle4State = 0; //0 is note1,1 is note2,...
 int songSlot = 0; //0 is song1, 1 is song2,...
-char currentSong[16] = ['Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'];
-char songs[16][4] = [['Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'],
-['Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'],
-['Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'],
-['Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q']]; 
+
+void adc_init() 
+{
+  *my_ADCSRA |= 0b10000000;
+  *my_ADCSRA &= 0b11011111;
+  *my_ADCSRA &= 0b11110111;
+  *my_ADCSRA &= 0b11111000;
+
+  *my_ADCSRB &= 0b11110111;
+  *my_ADCSRB &= 0b11111000;
+
+  *my_ADMUX &= 0b01111111;
+  *my_ADMUX |= 0b01000000;
+  *my_ADMUX &= 0b11011111;
+  *my_ADMUX &= 0b11100000;
+}
+
+unsigned int adc_read(unsigned char adc_channel_num) 
+{
+    *my_ADMUX &= 0b11100000;
+    *my_ADCSRB &= 0b11011111;
+    *my_ADMUX |= 0b00000001;
+    *my_ADCSRA |= 0b01000000;
+
+  while((*my_ADCSRA & 0x40) != 0);
+  
+  unsigned int val = (* my_ADC_DATA & 0x03FF);
+  return val;
+}
 
 void setup() {
+  U0init(9600);
+  lcd.begin(16,2);
+  lcd.clear();
+  setup_timer_regs();
   *portDDRB &= 0xEF; //reset button is port 10
   *portDDRB &= 0x7F; //on button is port 13
   *portDDRH &= 0xFB; //off button is port 6
   *portDDRH |= 0x10; //buzzer is port 7
-
+  lcd.createChar(2,customChar2);
+  adc_init();
 }
 
 void loop() {
+  char key = 0;
   switch(state){
     case 0: //off, wait for on button press then go to state 1
       while((*pinB & 0x80) != 0x80){}
       myDelay(100);
       while((*pinB & 0x80) == 0x80){}
       state++;
+      break;
 
     case 1: //idle 1, choose whether to record, view songs or put in notes manually
       displayIdle1();
-      char key = keypad.getKey();
+      key = keypad.getKey();
       if(key =='1'){
         state = 2;
       }
@@ -218,37 +278,49 @@ void loop() {
       else if(key == '3'){
         state = 4;
       }
+      myDelay(10);
+      break;
 
     case 2: //idle 2, recording with mic
       displayRecording();
       recordSong();
       state = 5;
+      break;
 
     case 3: //idle 3, selecting song
       displayIdle3();
-      char key = keypad.getKey();
+      key = keypad.getKey();
       if(key == '1'){
-        currentSong = songs[0];
+        for(int i = 0; i < 16; i++){
+          currentSong[i] = songs[0][i];
+        }
         state = 5;
       }
       else if(key == '2'){
-        currentSong = songs[1];
+        for(int i = 0; i < 16; i++){
+          currentSong[i] = songs[1][i];
+        }
         state = 5;
       }
       else if(key == '3'){
-        currentSong = songs[2];
+        for(int i = 0; i < 16; i++){
+          currentSong[i] = songs[2][i];
+        }
         state = 5;
       }
       else if(key == '4'){
-        currentSong = songs[3];
+        for(int i = 0; i < 16; i++){
+          currentSong[i] = songs[3][i];
+        }
         state = 5;
       }
+      break;
 
     case 4: //idle 4, manual note input
       //display notes based on idle4state global variable
       displayIdle4();
       //check for keypad inputs again, change idle4state or change notes or
-      char key = keypad.getKey();
+      key = keypad.getKey();
       if(key == 'A'){
         currentSong[idle4State] = 'A';
       }
@@ -287,7 +359,9 @@ void loop() {
         }
       }
       else if(key == '8'){
-        songs[songSlot] = currentSong;
+        for(int i = 0; i < 16; i++){
+          songs[songSlot][i] = currentSong[i];
+        }
       if(songSlot == 3){
         songSlot = 0;
       }
@@ -296,9 +370,12 @@ void loop() {
       }
       state = 6;
       }
+      break;
 
     case 5: //active 1, saves data into the next slot
-      songs[songSlot] = currentSong;
+      for(int i = 0; i < 16; i++){
+        songs[songSlot][i] = currentSong[i];
+      }
       if(songSlot == 3){
         songSlot = 0;
       }
@@ -306,6 +383,7 @@ void loop() {
         songSlot++;
       }
       state = 1;
+      break;
 
     case 6: //active 2, playing a song
       //iterate through currentSong and play each note
@@ -313,12 +391,15 @@ void loop() {
         playNote(currentSong[i]);
         myDelay(500);
       }
+      playNote('Q');
       state = 1;
+      break;
 
     case 7: //error
       lcd.clear();
       lcd.setCursor(0,0);
       lcd.print("ERROR");
+      break;
 
 
   }
@@ -352,4 +433,3 @@ void displayRecording(){
   lcd.setCursor(0,0);
   lcd.print("recording...");
 }
-
