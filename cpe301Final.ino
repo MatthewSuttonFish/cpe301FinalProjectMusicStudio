@@ -111,6 +111,7 @@ char songs[4][16] = {{'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q
 {'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'},
 {'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'},
 {'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'}}; 
+volatile int state = 0; //0 is off, 1 is idle 1, 2 is idle 2, 3 is idle 3, 4 is idle 4, 5 is active 1, 6 is active 2, 7 is error
 
 void recordSong(){
   int threshold = 650;
@@ -122,7 +123,7 @@ void recordSong(){
     unsigned long timer = 0;
     const long record = 500;
     while(millis() - timer < record){
-      if(checkReset() == 1) || checkOff() == 1){
+      if(checkReset() == 1 || checkOff() == 1){
         return;
       }
 
@@ -145,6 +146,7 @@ void recordSong(){
 
     if(delta >= 1023 || delta <= 0){
       state = 7;
+      currentState();
       return;
     }
   }
@@ -236,7 +238,6 @@ void myDelay(unsigned int hz) {
   *myTIFR3 |= 0x01;
 }
 
-int state = 0; //0 is off, 1 is idle 1, 2 is idle 2, 3 is idle 3, 4 is idle 4, 5 is active 1, 6 is active 2, 7 is error
 int idle4State = 0; //0 is note1,1 is note2,...
 int songSlot = 0; //0 is song1, 1 is song2,...
 
@@ -272,6 +273,7 @@ unsigned int adc_read(unsigned char adc_channel_num)
 int checkReset(){
   if((*pinB & 0x10) == 0x10){
     state = 1;
+    currentState();
     return 1;
   }
   return 0;
@@ -280,6 +282,7 @@ int checkReset(){
 int checkOff(){
   if((*pinH & 0x08) == 0x08){
     state = 0;
+    currentState();
     return 1;
   }
   return 0;
@@ -288,6 +291,7 @@ int checkOff(){
 void turnOn(){
   if(state == 0){
     state = 1;
+    currentState();
   }
 }
 
@@ -307,7 +311,7 @@ void ledSet(){
   }
 }
 
-currentState(){
+void currentState(){
   if(state == 0){
     putString("State: OFF\n");
   }
@@ -324,13 +328,13 @@ currentState(){
     putString("State: IDLE 4\n");
   }
   else if(state == 5){
-    putString("State: ACTIVE 1\n")
+    putString("State: ACTIVE 1\n");
   }
   if(state == 1){
     putString("State: ACTIVE 2\n");
   }
   else if(state == 7){
-    putString("State: ERROR\n")
+    putString("State: ERROR\n");
   }
 }
 
@@ -346,6 +350,7 @@ void setup() {
   lcd.createChar(2,customChar2);
   adc_init();
   attachInterrupt(digitalPinToInterrupt(18),turnOn,CHANGE);
+  currentState();
 }
 
 void loop() {
@@ -354,7 +359,6 @@ void loop() {
   buttonState = checkOff();
   buttonState = -1;
   ledSet();
-  currentState();
   switch(state){
     case 0: //off, wait for on button press then go to state 1
       lcd.clear();
@@ -365,12 +369,15 @@ void loop() {
       key = keypad.getKey();
       if(key =='1'){
         state = 2;
+        currentState();
       }
       else if(key == '2'){
         state = 3;
+        currentState();
       }
       else if(key == '3'){
         state = 4;
+        currentState();
       }
       myDelay(50);
       break;
@@ -378,7 +385,10 @@ void loop() {
     case 2: //idle 2, recording with mic
       displayRecording();
       recordSong();
-      state = 5;
+      if(state != 7){
+        state = 5;
+      }
+      currentState();
       break;
 
     case 3: //idle 3, selecting song
@@ -389,24 +399,28 @@ void loop() {
           currentSong[i] = songs[0][i];
         }
         state = 6;
+        currentState();
       }
       else if(key == '2'){
         for(int i = 0; i < 16; i++){
           currentSong[i] = songs[1][i];
         }
         state = 6;
+        currentState();
       }
       else if(key == '3'){
         for(int i = 0; i < 16; i++){
           currentSong[i] = songs[2][i];
         }
         state = 6;
+        currentState();
       }
       else if(key == '4'){
         for(int i = 0; i < 16; i++){
           currentSong[i] = songs[3][i];
         }
         state = 6;
+        currentState();
       }
       break;
 
@@ -457,6 +471,7 @@ void loop() {
       }
       else if(key == '8'){
         state = 5;
+        currentState();
       }
       break;
 
@@ -471,6 +486,7 @@ void loop() {
         songSlot++;
       }
       state = 6;
+      currentState();
       break;
 
     case 6: //active 2, playing a song
@@ -492,6 +508,7 @@ void loop() {
       if(buttonState != -1){
         state = buttonState;
       }
+      currentState();
       break;
 
     case 7: //error
