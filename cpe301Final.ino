@@ -1,3 +1,4 @@
+//Matthew Sutton, Martin Moody, Antonio Escobar Rodriguez
 //banned libraries: pinmode,digitalread,digitalwrite,delay,serial library,analogread
 
 #include <LiquidCrystal.h> //lcd library
@@ -18,6 +19,7 @@ volatile unsigned char *portDDRB  = (unsigned char*)0x24;
 volatile unsigned char* pinB = (unsigned char*) 0x23;
 volatile unsigned char* portDDRH = (unsigned char*) 0x101;
 volatile unsigned char* portH = (unsigned char*) 0x102;
+volatile unsigned char* pinH = (unsigned char*) 0x100;
 // Timer Pointers
 volatile unsigned char *myTCCR1A  = (unsigned char*)0x80;
 volatile unsigned char *myTCCR1B  = (unsigned char*)0x81;
@@ -35,6 +37,13 @@ volatile unsigned char* myTCCR3A = (unsigned char*)0x90;
 volatile unsigned char* myTCCR3B = (unsigned char*)0x91;
 volatile unsigned int*  myTCNT3  = (unsigned int*)0x94;
 volatile unsigned char* myTIFR3  = (unsigned char*)0x38;
+
+volatile unsigned char* myDDRD  = (unsigned char*) 0x2A;
+volatile unsigned char* myPORTD = (unsigned char*) 0x2B;
+
+volatile unsigned char* portDDRA = (unsigned char*) 0x21;
+volatile unsigned char* portA    = (unsigned char*) 0x22;
+volatile unsigned char* pinA     = (unsigned char*) 0x20;
 
 
 //-------
@@ -104,13 +113,21 @@ char songs[4][16] = {{'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q
 {'Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q','Q'}}; 
 
 void recordSong(){
-  int minimum = 1024;
-  int maximum = 0;
   int threshold = 650;
   char test[16];
 
   for(int i = 0; i < 16; i++){
-    for(volatile int j = 0; j < 10000; j++){ // change this one, too
+    int minimum = 1024;
+    int maximum = 0;
+    unsigned long timer = 0;
+    const long record = 500;
+    while(millis() - timer < record){
+      if(checkReset() == 1) || checkOff() == 1){
+        return;
+      }
+
+      timer = millis();
+      
       int sound = adc_read('0');
       minimum = min(minimum, sound);
       maximum = max(maximum, sound);
@@ -126,10 +143,10 @@ void recordSong(){
       currentSong[i] = 'Q';
     }
 
-    itoa(delta, test, 10);
-    lcd.setCursor(0, 0);
-    lcd.print(test);
-    myDelay(500);
+    if(delta >= 1023 || delta <= 0){
+      state = 7;
+      return;
+    }
   }
 }
 
@@ -198,6 +215,12 @@ void putChar(unsigned char U0pdata)
  }
 *myUDR0 = U0pdata;
 }
+void putString(const char* str) 
+{
+  for (int i = 0; str[i] != '\0'; i++) {
+    putChar(str[i]);
+  }
+}
 
 void myDelay(unsigned int hz) {
   *myTCCR3A = 0x00;
@@ -242,8 +265,73 @@ unsigned int adc_read(unsigned char adc_channel_num)
 
   while((*my_ADCSRA & 0x40) != 0);
   
-  unsigned int val = (* my_ADC_DATA & 0x03FF);
+  unsigned int val = (*my_ADC_DATA & 0x03FF);
   return val;
+}
+
+int checkReset(){
+  if((*pinB & 0x10) == 0x10){
+    state = 1;
+    return 1;
+  }
+  return 0;
+}
+
+int checkOff(){
+  if((*pinH & 0x08) == 0x08){
+    state = 0;
+    return 1;
+  }
+  return 0;
+}
+
+void turnOn(){
+  if(state == 0){
+    state = 1;
+  }
+}
+
+void ledSet(){
+  *portA &= 0xF0;
+  if(state == 0){
+    *portA |= 0x01;
+  }
+  else if(state < 5){
+    *portA |= 0x02;
+  }
+  else if(state == 5 || state == 6){
+    *portA |= 0x04;
+  }
+  else if(state == 7){
+    *portA |= 0x08;
+  }
+}
+
+currentState(){
+  if(state == 0){
+    putString("State: OFF\n");
+  }
+  if(state == 1){
+    putString("State: IDLE 1\n");
+  }
+  if(state == 2){
+    putString("State: IDLE 2\n");
+  }
+  if(state == 3){
+    putString("State: IDLE 3\n");
+  }
+  if(state == 4){
+    putString("State: IDLE 4\n");
+  }
+  else if(state == 5){
+    putString("State: ACTIVE 1\n")
+  }
+  if(state == 1){
+    putString("State: ACTIVE 2\n");
+  }
+  else if(state == 7){
+    putString("State: ERROR\n")
+  }
 }
 
 void setup() {
@@ -252,21 +340,24 @@ void setup() {
   lcd.clear();
   setup_timer_regs();
   *portDDRB &= 0xEF; //reset button is port 10
-  *portDDRB &= 0x7F; //on button is port 13
-  *portDDRH &= 0xFB; //off button is port 6
+  *myDDRD &= 0xF7; //on button is port 18
+  *portDDRH &= 0xF7; //off button is port 6
   *portDDRH |= 0x10; //buzzer is port 7
   lcd.createChar(2,customChar2);
   adc_init();
+  attachInterrupt(digitalPinToInterrupt(18),turnOn,CHANGE);
 }
 
 void loop() {
   char key = 0;
+  int buttonState = checkReset();
+  buttonState = checkOff();
+  buttonState = -1;
+  ledSet();
+  currentState();
   switch(state){
     case 0: //off, wait for on button press then go to state 1
-      while((*pinB & 0x80) != 0x80){}
-      myDelay(100);
-      while((*pinB & 0x80) == 0x80){}
-      state++;
+      lcd.clear();
       break;
 
     case 1: //idle 1, choose whether to record, view songs or put in notes manually
@@ -281,7 +372,7 @@ void loop() {
       else if(key == '3'){
         state = 4;
       }
-      myDelay(10);
+      myDelay(50);
       break;
 
     case 2: //idle 2, recording with mic
@@ -385,20 +476,30 @@ void loop() {
     case 6: //active 2, playing a song
       //iterate through currentSong and play each note
       for(int i=0;i<16;i++){
+        if(checkReset() == 1){
+          break;
+          buttonState = 1;
+        }
+        if(checkOff() == 1){
+          break;
+          buttonState = 0;
+        }
         playNote(currentSong[i]);
         myDelay(500);
       }
       playNote('Q');
       state = 1;
+      if(buttonState != -1){
+        state = buttonState;
+      }
       break;
 
     case 7: //error
       lcd.clear();
       lcd.setCursor(0,0);
-      lcd.print("ERROR");
+      lcd.print("ERROR: Sensor Fault");
+      myDelay(50);
       break;
-
-
   }
 }
 
